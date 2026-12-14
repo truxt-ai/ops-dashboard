@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { createHash } = require('crypto');
 const { buildMetrics } = require('../lib/metrics');
 const { generateApiKey, hashApiKey, encryptCredential } = require('../lib/partner-keys');
 const { COOKIE_NAME, MAX_AGE_SECONDS, issueSession, readSession } = require('../lib/session-cookie');
@@ -48,14 +49,21 @@ function registerPartners(app, { env = process.env, store = new Map(), client } 
 
   // Partner-facing portal: public, authenticated by the partner's API key and a session cookie.
   app.post('/partner/login', (req, res) => {
-    const entry = store.get(hashApiKey(req.get('x-api-key') || ''));
+    if (!env.SESSION_SECRET) return res.status(503).json({ error: 'session auth not configured' });
+    const key = req.get('x-api-key') || '';
+    let entry = store.get(hashApiKey(key));
+    if (!entry) {
+      // Read-only compatibility: predictable legacy keys still require rotation, not rehashing.
+      const legacyHash = createHash('sha1').update(key).digest('hex');
+      entry = store.get(`sha1:${legacyHash}`) || store.get(legacyHash);
+    }
     if (!entry) return res.status(401).json({ error: 'unauthorized' });
-    res.set('set-cookie', `${COOKIE_NAME}=${issueSession(entry.partner)}; Max-Age=${MAX_AGE_SECONDS}; HttpOnly; Secure; SameSite=Strict; Path=/partner`);
+    res.set('set-cookie', `${COOKIE_NAME}=${issueSession(entry.partner, Date.now(), env.SESSION_SECRET)}; Max-Age=${MAX_AGE_SECONDS}; HttpOnly; Secure; SameSite=Strict; Path=/partner`);
     res.status(204).end();
   });
 
   app.get('/partner/report.csv', (req, res) => {
-    const session = readSession(cookie(req, COOKIE_NAME));
+    const session = readSession(cookie(req, COOKIE_NAME), Date.now(), env.SESSION_SECRET || '');
     if (!session) return res.status(401).json({ error: 'unauthorized' });
     const metrics = buildMetrics();
     const csv = ['metric,value', ...Object.entries(metrics).map(([k, v]) => `${k},${typeof v === 'object' ? JSON.stringify(v) : v}`)].join('\n');
