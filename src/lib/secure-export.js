@@ -36,6 +36,10 @@ function sealForRecipient(plaintext, recipientPublicKey) {
 }
 
 function openSealed(box, recipientPrivateKey) {
+  if (box.v !== 1) throw new Error('Unsupported export envelope version');
+  // V1's implicit suite is ECDH P-256 / HKDF-SHA256 / AES-256-GCM.
+  // Explicit algorithm identifiers require a future version, not a v1 override.
+  if ('alg' in box) throw new Error('Unsupported export envelope algorithm');
   const epk = createPublicKey({ key: Buffer.from(box.epk, 'base64'), type: 'spki', format: 'der' });
   const key = deriveKey(diffieHellman({ privateKey: recipientPrivateKey, publicKey: epk }), Buffer.from(box.salt, 'base64'));
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(box.iv, 'base64'));
