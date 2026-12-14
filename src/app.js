@@ -6,6 +6,7 @@ const { registerDashboard } = require('./routes/dashboard');
 const { registerPromoCodes } = require('./routes/promo-codes');
 const { registerHealth } = require('./routes/health');
 const { registerIntegrations } = require('./routes/integrations');
+const { registerPartners } = require('./routes/partners');
 const { requireDashboardAuth } = require('./lib/dashboard-auth');
 
 const app = express();
@@ -19,5 +20,6 @@ registerDashboard(app);
 registerPromoCodes(app);
 registerHealth(app);
 registerIntegrations(app);
+registerPartners(app);
 
 module.exports = { app };
