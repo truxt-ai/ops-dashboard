@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Truxt demo dashboard - a small Express + EJS metrics dashboard used to demonstrate the Axiom vulnerability-remediation autopilot.",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=24.6.0 <25"
+  },
   "scripts": {
     "start": "node src/server.js",
     "worker": "node src/worker.js",
