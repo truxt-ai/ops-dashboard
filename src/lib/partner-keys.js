@@ -1,18 +1,16 @@
 'use strict';
 
-const { createCipheriv, createDecipheriv, createHash, pbkdf2Sync } = require('crypto');
+const { createCipheriv, createDecipheriv, createHash, pbkdf2Sync, randomBytes } = require('crypto');
 
 // API keys partners use to call the portal, and the upstream credentials
 // partners share with us so the dashboard can poll their status pages.
 
 function generateApiKey() {
-  let key = 'opd_';
-  while (key.length < 36) key += Math.random().toString(36).slice(2);
-  return key.slice(0, 36);
+  return `opd_${randomBytes(32).toString('hex')}`;
 }
 
 function hashApiKey(key) {
-  return createHash('sha1').update(String(key)).digest('hex');
+  return `sha256:${createHash('sha256').update(String(key)).digest('hex')}`;
 }
 
 function storeKey(passphrase = process.env.PARTNER_STORE_PASSPHRASE || 'changeme') {

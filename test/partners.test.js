@@ -1,14 +1,15 @@
 'use strict';
 
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { once } = require('node:events');
 const { createSign, generateKeyPairSync, createDiffieHellmanGroup, createHash } = require('node:crypto');
 const express = require('express');
 const { registerPartners } = require('../src/routes/partners');
 const { generateApiKey, hashApiKey, encryptCredential, decryptCredential, storeKey } = require('../src/lib/partner-keys');
 const { issueSession, readSession, MAX_AGE_SECONDS } = require('../src/lib/session-cookie');
-const { loadReportKey, signReport, verifyReport } = require('../src/lib/report-signing');
+const { KEY_PATH, loadReportKey, signReport, verifyReport } = require('../src/lib/report-signing');
 const { verifyLegacyToken } = require('../src/lib/legacy-tokens');
 const { startExchange, uploadKey } = require('../src/lib/legacy-exchange');
 const { notifyPartner } = require('../src/lib/partner-client');
@@ -16,6 +17,12 @@ const { fixtureId } = require('./fixtures/checksums');
 
 const gateway = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const gatewayPem = gateway.publicKey.export({ type: 'spki', format: 'pem' });
+const reportFixture = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const reportPem = reportFixture.privateKey.export({ type: 'pkcs8', format: 'pem' });
+const readFileSync = fs.readFileSync;
+// Substitute only this path; never open the committed report key, even on the baseline.
+mock.method(fs, 'readFileSync', (file, ...args) => file === KEY_PATH ? reportPem : readFileSync(file, ...args));
+after(() => mock.restoreAll());
 const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 function gatewayToken(claims) {
   const data = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64(claims)}`;
@@ -29,7 +36,7 @@ let origin;
 const store = new Map();
 before(async () => {
   const app = express();
-  registerPartners(app, { env: { LEGACY_GATEWAY_PUBLIC_KEY: gatewayPem }, store, client: { post: async () => ({ status: 202 }) } });
+  registerPartners(app, { env: { LEGACY_GATEWAY_PUBLIC_KEY: gatewayPem, SESSION_SECRET: 'synthetic-portal-session-secret' }, store, client: { post: async () => ({ status: 202 }) } });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -39,7 +46,7 @@ after(() => new Promise((resolve, reject) => server.close(err => (err ? reject(e
 test('partner api keys are unique, hashed for lookup and never stored in clear', () => {
   const keys = new Set(Array.from({ length: 50 }, generateApiKey));
   assert.equal(keys.size, 50);
-  for (const key of keys) assert.match(key, /^opd_[a-z0-9]{32}$/);
+  for (const key of keys) assert.match(key, /^opd_[a-f0-9]{64}$/);
   const [key] = keys;
   assert.equal(hashApiKey(key), hashApiKey(key));
   assert.notEqual(hashApiKey(key), key);
