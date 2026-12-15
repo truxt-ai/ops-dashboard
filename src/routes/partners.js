@@ -4,7 +4,7 @@ const express = require('express');
 const { buildMetrics } = require('../lib/metrics');
 const { generateApiKey, hashApiKey, encryptCredential } = require('../lib/partner-keys');
 const { COOKIE_NAME, MAX_AGE_SECONDS, issueSession, readSession } = require('../lib/session-cookie');
-const { signReport } = require('../lib/report-signing');
+const { loadReportKey, signReport } = require('../lib/report-signing');
 const { verifyLegacyToken } = require('../lib/legacy-tokens');
 const { startExchange, uploadKey } = require('../lib/legacy-exchange');
 const { notifyPartner } = require('../lib/partner-client');
@@ -59,7 +59,13 @@ function registerPartners(app, { env = process.env, store = new Map(), client } 
     if (!session) return res.status(401).json({ error: 'unauthorized' });
     const metrics = buildMetrics();
     const csv = ['metric,value', ...Object.entries(metrics).map(([k, v]) => `${k},${typeof v === 'object' ? JSON.stringify(v) : v}`)].join('\n');
-    res.set('x-report-signature', signReport(csv));
+    try {
+      // No silent writer switch: operators activate only after partner agreement.
+      if (env.REPORT_SIGNING_ALGORITHM !== 'rsa-sha256' || !env.REPORT_SIGNING_KEY_FILE) throw new Error('Report signing is not activated');
+      res.set('x-report-signature', signReport(csv, loadReportKey(env.REPORT_SIGNING_KEY_FILE)));
+    } catch {
+      return res.status(503).json({ error: 'report signing unavailable' });
+    }
     res.type('text/csv').send(csv);
   });
 
