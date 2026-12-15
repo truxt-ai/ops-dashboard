@@ -3,12 +3,16 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createSign, generateKeyPairSync, createDiffieHellmanGroup, createHash } = require('node:crypto');
 const express = require('express');
 const { registerPartners } = require('../src/routes/partners');
 const { generateApiKey, hashApiKey, encryptCredential, decryptCredential, storeKey } = require('../src/lib/partner-keys');
 const { issueSession, readSession, MAX_AGE_SECONDS } = require('../src/lib/session-cookie');
-const { loadReportKey, signReport, verifyReport } = require('../src/lib/report-signing');
+const { signReport, verifyReport } = require('../src/lib/report-signing');
+const reportKeys = require('./fixtures/report-keys');
 const { verifyLegacyToken } = require('../src/lib/legacy-tokens');
 const { startExchange, uploadKey } = require('../src/lib/legacy-exchange');
 const { notifyPartner } = require('../src/lib/partner-client');
@@ -27,14 +31,20 @@ function gatewayToken(claims) {
 let server;
 let origin;
 const store = new Map();
+let reportDir;
+const reportEnv = { LEGACY_GATEWAY_PUBLIC_KEY: gatewayPem, REPORT_SIGNING_ALGORITHM: 'rsa-sha256' };
 before(async () => {
+  reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'partner-reports-'));
+  reportEnv.REPORT_SIGNING_KEY_FILE = path.join(reportDir, 'synthetic.pem');
+  fs.writeFileSync(reportEnv.REPORT_SIGNING_KEY_FILE, reportKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
   const app = express();
-  registerPartners(app, { env: { LEGACY_GATEWAY_PUBLIC_KEY: gatewayPem }, store, client: { post: async () => ({ status: 202 }) } });
+  registerPartners(app, { env: reportEnv, store, client: { post: async () => ({ status: 202 }) } });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   origin = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => new Promise((resolve, reject) => server.close(err => (err ? reject(err) : resolve()))));
+after(() => fs.rmSync(reportDir, { recursive: true }));
 
 test('partner api keys are unique, hashed for lookup and never stored in clear', () => {
   const keys = new Set(Array.from({ length: 50 }, generateApiKey));
@@ -63,7 +73,7 @@ test('sessions expire and reject tampering', () => {
 });
 
 test('daily reports carry a signature partners can verify', () => {
-  const keys = loadReportKey();
+  const keys = reportKeys;
   const signature = signReport('metric,value\nerrors,3', keys);
   assert.ok(verifyReport('metric,value\nerrors,3', signature, keys.publicKey));
   assert.equal(verifyReport('metric,value\nerrors,4', signature, keys.publicKey), false);
@@ -106,7 +116,20 @@ test('partner portal: issue key, log in, download a signed report', async () => 
   const report = await fetch(`${origin}/partner/report.csv`, { headers: { cookie: session } });
   assert.equal(report.status, 200);
   const csv = await report.text();
-  assert.ok(verifyReport(csv, report.headers.get('x-report-signature'), loadReportKey().publicKey));
+  assert.ok(verifyReport(csv, report.headers.get('x-report-signature'), reportKeys.publicKey));
+
+  for (const override of [{ REPORT_SIGNING_ALGORITHM: undefined }, { REPORT_SIGNING_ALGORITHM: 'rsa-sha1' }, { REPORT_SIGNING_KEY_FILE: undefined }, { REPORT_SIGNING_KEY_FILE: path.join(reportDir, 'absent.pem') }]) {
+    const previous = { ...reportEnv };
+    Object.assign(reportEnv, override);
+    try {
+      const unavailable = await fetch(`${origin}/partner/report.csv`, { headers: { cookie: session } });
+      assert.equal(unavailable.status, 503);
+      assert.equal(unavailable.headers.get('x-report-signature'), null);
+      assert.deepEqual(await unavailable.json(), { error: 'report signing unavailable' });
+    } finally {
+      Object.assign(reportEnv, previous);
+    }
+  }
 });
 
 test('v1 exchange needs a valid gateway token', async () => {
