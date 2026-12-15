@@ -4,47 +4,50 @@ const {
   createPrivateKey,
   createPublicKey,
   createSign,
-  createVerify,
   generateKeyPairSync,
 } = require('crypto');
+const { validateKey, loadVerificationKeys, verifyJwt } = require('./token-policy');
 
 // Short-lived bearer tokens for partner integrations calling /api.
 const TOKEN_TTL_SECONDS = 15 * 60;
 
 function loadSigningKeys(env = process.env) {
-  if (env.API_TOKEN_PRIVATE_KEY) {
-    const privateKey = createPrivateKey(env.API_TOKEN_PRIVATE_KEY);
-    return { privateKey, publicKey: createPublicKey(privateKey) };
+  let keys;
+  try {
+    if (env.API_TOKEN_PRIVATE_KEY !== undefined) {
+      const privateKey = createPrivateKey(env.API_TOKEN_PRIVATE_KEY);
+      validateKey(privateKey, 'RS256');
+      keys = { privateKey, publicKey: createPublicKey(privateKey) };
+    } else {
+      keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    }
+    if (env.API_TOKEN_KEY_ID !== undefined && !/^[a-zA-Z0-9._-]{1,128}$/.test(env.API_TOKEN_KEY_ID)) throw new Error();
+    if (env.API_TOKEN_ISSUER !== undefined && (typeof env.API_TOKEN_ISSUER !== 'string' || !env.API_TOKEN_ISSUER.trim())) throw new Error();
+  } catch {
+    throw new Error('Invalid API token signing key');
   }
-  return generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const additional = env.API_TOKEN_VERIFICATION_KEYS === undefined ? [] : loadVerificationKeys(env.API_TOKEN_VERIFICATION_KEYS);
+  if (additional.some(entry => entry.kid === env.API_TOKEN_KEY_ID)) throw new Error('Invalid token verification keys');
+  return { ...keys, kid: env.API_TOKEN_KEY_ID, issuer: env.API_TOKEN_ISSUER, verificationKeys: [
+    { kid: env.API_TOKEN_KEY_ID, alg: 'RS256', issuer: env.API_TOKEN_ISSUER, publicKey: keys.publicKey },
+    ...additional,
+  ] };
 }
 
 const encode = value => Buffer.from(value).toString('base64url');
-const decodeJson = value => JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
 
 function issueToken(subject, keys, now = Date.now()) {
   const iat = Math.floor(now / 1000);
-  const header = encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const payload = encode(JSON.stringify({ sub: subject, iat, exp: iat + TOKEN_TTL_SECONDS }));
+  validateKey(keys.privateKey, 'RS256');
+  const header = encode(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: keys.kid }));
+  const payload = encode(JSON.stringify({ sub: subject, iat, exp: iat + TOKEN_TTL_SECONDS, iss: keys.issuer }));
   const signer = createSign('RSA-SHA256');
   signer.update(`${header}.${payload}`);
   return `${header}.${payload}.${encode(signer.sign(keys.privateKey))}`;
 }
 
 function verifyToken(token, keys, now = Date.now()) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 3) return null;
-  const [header, payload, signature] = parts;
-  try {
-    if (decodeJson(header).alg !== 'RS256') return null;
-    const verifier = createVerify('RSA-SHA256');
-    verifier.update(`${header}.${payload}`);
-    if (!verifier.verify(keys.publicKey, Buffer.from(signature, 'base64url'))) return null;
-    const claims = decodeJson(payload);
-    return claims.exp * 1000 > now ? claims : null;
-  } catch {
-    return null;
-  }
+  return verifyJwt(token, keys?.verificationKeys || [{ alg: 'RS256', publicKey: keys?.publicKey }], now);
 }
 
 module.exports = { TOKEN_TTL_SECONDS, loadSigningKeys, issueToken, verifyToken };

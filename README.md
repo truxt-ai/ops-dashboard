@@ -34,9 +34,16 @@ npm test           # node --test
 
 ## CI
 
-- `ci.yml` runs lint + tests on every push and pull request (Node 20).
+- `ci.yml` runs lint + tests on every push and pull request (Node 24.15.0).
 - `axiom-audit-on-merge.yml` notifies the Axiom autopilot webhook when a PR
   merges, so the autopilot can scan the merged state.
 
 > Note: this is a demo fixture. Do not deploy it; the vulnerable dependencies
 > are deliberate.
+
+## Token cryptography compatibility
+
+Node 24.15.0 or later in the Node 24 line, with OpenSSL 3.5+, is required for
+native ML-DSA-65 verification. Token issuance remains RS256. See
+[the token transition guide](docs/token-crypto-transition.md) for trusted key
+configuration, reader-first rollout, retired v1 exchange behavior and rollback.

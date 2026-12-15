@@ -6,7 +6,7 @@ const { generateApiKey, hashApiKey, encryptCredential } = require('../lib/partne
 const { COOKIE_NAME, MAX_AGE_SECONDS, issueSession, readSession } = require('../lib/session-cookie');
 const { signReport } = require('../lib/report-signing');
 const { verifyLegacyToken } = require('../lib/legacy-tokens');
-const { startExchange, uploadKey } = require('../lib/legacy-exchange');
+const { loadVerificationKeys, publicKeyFor } = require('../lib/token-policy');
 const { notifyPartner } = require('../lib/partner-client');
 
 const PARTNER_ID = /^[a-z0-9-]{1,64}$/;
@@ -18,6 +18,16 @@ function cookie(req, name) {
 
 function registerPartners(app, { env = process.env, store = new Map(), client } = {}) {
   const json = express.json({ limit: '16kb' });
+  let gatewayKeys = [];
+  try {
+    if (env.LEGACY_GATEWAY_VERIFICATION_KEYS !== undefined) gatewayKeys = loadVerificationKeys(env.LEGACY_GATEWAY_VERIFICATION_KEYS);
+    if (env.LEGACY_GATEWAY_PUBLIC_KEY !== undefined) {
+      // Validate the legacy path even when an additional key set is configured.
+      publicKeyFor(env.LEGACY_GATEWAY_PUBLIC_KEY, 'RS256');
+    }
+  } catch {
+    throw new Error('Invalid gateway verification configuration');
+  }
 
   // Dashboard operators (behind /api auth) issue partner API keys and store partner credentials.
   app.post('/api/partners/:id/keys', (req, res) => {
@@ -63,15 +73,12 @@ function registerPartners(app, { env = process.env, store = new Map(), client } 
     res.type('text/csv').send(csv);
   });
 
-  // v1 integration: gateway tokens and a Diffie-Hellman upload key.
+  // Authenticate before reporting retirement; do not silently change the v1 group.
   app.post('/partner/v1/exchange', json, (req, res) => {
-    const claims = env.LEGACY_GATEWAY_PUBLIC_KEY && verifyLegacyToken(req.get('x-gateway-token'), env.LEGACY_GATEWAY_PUBLIC_KEY);
+    const token = req.get('x-gateway-token');
+    const claims = verifyLegacyToken(token, gatewayKeys) || (env.LEGACY_GATEWAY_PUBLIC_KEY && verifyLegacyToken(token, env.LEGACY_GATEWAY_PUBLIC_KEY));
     if (!claims) return res.status(401).json({ error: 'unauthorized' });
-    const peer = String((req.body && req.body.publicKey) || '');
-    if (!peer) return res.status(400).json({ error: 'publicKey required' });
-    const { dh, publicKey } = startExchange();
-    store.set(`upload:${claims.sub}`, uploadKey(dh, peer));
-    res.json({ publicKey });
+    res.status(410).json({ error: 'legacy exchange retired; partner-coordinated protocol upgrade required' });
   });
 }
 
