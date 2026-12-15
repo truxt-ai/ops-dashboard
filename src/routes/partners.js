@@ -31,7 +31,11 @@ function registerPartners(app, { env = process.env, store = new Map(), client } 
     if (!PARTNER_ID.test(req.params.id)) return res.status(400).json({ error: 'invalid partner' });
     const secret = String((req.body && req.body.secret) || '');
     if (!secret) return res.status(400).json({ error: 'secret required' });
-    store.set(`cred:${req.params.id}`, encryptCredential(secret));
+    if (env.PARTNER_STORE_WRITE_VERSION !== 'v1' ||
+        typeof env.PARTNER_STORE_PASSPHRASE !== 'string' || !env.PARTNER_STORE_PASSPHRASE.trim()) {
+      return res.status(503).json({ error: 'credential storage unavailable' });
+    }
+    store.set(`cred:${req.params.id}`, encryptCredential(secret, env.PARTNER_STORE_PASSPHRASE));
     res.status(204).end();
   });
 

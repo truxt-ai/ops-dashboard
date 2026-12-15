@@ -1,18 +1,27 @@
 'use strict';
 
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createSign, generateKeyPairSync, createDiffieHellmanGroup, createHash } = require('node:crypto');
 const express = require('express');
 const { registerPartners } = require('../src/routes/partners');
-const { generateApiKey, hashApiKey, encryptCredential, decryptCredential, storeKey } = require('../src/lib/partner-keys');
+const { generateApiKey, hashApiKey, encryptCredential, decryptCredential } = require('../src/lib/partner-keys');
 const { issueSession, readSession, MAX_AGE_SECONDS } = require('../src/lib/session-cookie');
 const { loadReportKey, signReport, verifyReport } = require('../src/lib/report-signing');
 const { verifyLegacyToken } = require('../src/lib/legacy-tokens');
 const { startExchange, uploadKey } = require('../src/lib/legacy-exchange');
 const { notifyPartner } = require('../src/lib/partner-client');
 const { fixtureId } = require('./fixtures/checksums');
+const fs = require('node:fs');
+const { KEY_PATH } = require('../src/lib/report-signing');
+
+// Supply a synthetic key even when the route uses its default signing-key loader.
+const reportKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const readFileSync = fs.readFileSync;
+mock.method(fs, 'readFileSync', (file, ...args) => file === KEY_PATH
+  ? reportKeys.privateKey.export({ type: 'pkcs8', format: 'pem' })
+  : readFileSync(file, ...args));
 
 const gateway = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const gatewayPem = gateway.publicKey.export({ type: 'spki', format: 'pem' });
@@ -46,11 +55,11 @@ test('partner api keys are unique, hashed for lookup and never stored in clear',
 });
 
 test('partner credentials round-trip through the encrypted store', () => {
-  const key = storeKey('test-passphrase');
+  const key = 'test-passphrase';
   const sealed = encryptCredential('upstream-password', key);
   assert.notEqual(sealed, 'upstream-password');
   assert.equal(decryptCredential(sealed, key), 'upstream-password');
-  assert.throws(() => decryptCredential(sealed, storeKey('other-passphrase')));
+  assert.throws(() => decryptCredential(sealed, 'other-passphrase'));
 });
 
 test('sessions expire and reject tampering', () => {
