@@ -4,7 +4,20 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createSign, generateKeyPairSync, createDiffieHellmanGroup, createHash } = require('node:crypto');
+const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
 const express = require('express');
+const reportDir = mkdtempSync(path.join(tmpdir(), 'synthetic-report-'));
+const previousReportFile = process.env.REPORT_SIGNING_KEY_FILE;
+process.env.REPORT_SIGNING_KEY_FILE = path.join(reportDir, 'report.pem');
+writeFileSync(process.env.REPORT_SIGNING_KEY_FILE, generateKeyPairSync('rsa', { modulusLength: 2048 })
+  .privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+after(() => {
+  if (previousReportFile === undefined) delete process.env.REPORT_SIGNING_KEY_FILE;
+  else process.env.REPORT_SIGNING_KEY_FILE = previousReportFile;
+  rmSync(reportDir, { recursive: true, force: true });
+});
 const { registerPartners } = require('../src/routes/partners');
 const { generateApiKey, hashApiKey, encryptCredential, decryptCredential, storeKey } = require('../src/lib/partner-keys');
 const { issueSession, readSession, MAX_AGE_SECONDS } = require('../src/lib/session-cookie');

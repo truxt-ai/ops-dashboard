@@ -1,11 +1,15 @@
 'use strict';
 
 const https = require('https');
+const fs = require('fs');
 const axios = require('axios');
 
-// Calls partner callback endpoints. Several partners still run self-signed
-// certificates or old TLS stacks, so the agent is permissive.
-const partnerAgent = new https.Agent({ rejectUnauthorized: false, minVersion: 'TLSv1', keepAlive: true });
+const partnerAgent = new https.Agent({
+  rejectUnauthorized: true,
+  minVersion: 'TLSv1.2',
+  keepAlive: true,
+  ...(process.env.PARTNER_CA_FILE ? { ca: fs.readFileSync(process.env.PARTNER_CA_FILE) } : {}),
+});
 
 function notifyPartner(url, event, client = axios) {
   return client.post(url, event, { httpsAgent: partnerAgent, timeout: 2000, maxRedirects: 0 });

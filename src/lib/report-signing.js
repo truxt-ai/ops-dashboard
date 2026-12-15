@@ -1,13 +1,13 @@
 'use strict';
 
 const fs = require('fs');
-const path = require('path');
 const { createPrivateKey, createPublicKey, createSign, createVerify } = require('crypto');
 
 // Daily CSV reports carry a detached signature so partners can check them offline.
-const KEY_PATH = path.join(__dirname, '..', '..', 'config', 'keys', 'report-signing.pem');
+const KEY_PATH = process.env.REPORT_SIGNING_KEY_FILE;
 
 function loadReportKey(file = KEY_PATH) {
+  if (!file) throw new Error('REPORT_SIGNING_KEY_FILE is required');
   const privateKey = createPrivateKey(fs.readFileSync(file));
   return { privateKey, publicKey: createPublicKey(privateKey) };
 }
