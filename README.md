@@ -31,6 +31,9 @@ run on Node 24.15.0 / OpenSSL 3.5.5; older classical clients remain interoperabl
   are not post-quantum protected; this change does not make all traffic
   quantum-safe or change certificate signature algorithms. Peer authorization
   remains at the application layer, not in the TLS group list.
+  Native TLS 1.2 cipher defaults can still negotiate AES-128-GCM. An AES-256-only
+  policy is **not enforced** by this bounded change; the owner must resolve
+  that policy/compatibility gap before rollout.
 - Partner callbacks verify the certificate chain and hostname, require at
   least TLS 1.2, and never follow redirects. Prefer the runtime trust store;
   if a partner requires a private CA, set `PARTNER_CA_FILE` to an operator-
