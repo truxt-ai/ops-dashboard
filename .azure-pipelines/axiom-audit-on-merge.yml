@@ -20,7 +20,7 @@ trigger:
 pr: none
 
 pool:
-  name: truxt-ai-amd64-mdp
+  vmImage: ubuntu-24.04
 
 variables:
   - group: ops-dashboard-secrets
