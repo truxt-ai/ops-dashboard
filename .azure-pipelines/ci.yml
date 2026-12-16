@@ -6,15 +6,27 @@
 #     keyed on package-lock.json.
 #   - GitHub's push (all branches) + pull_request triggers -> trigger (all branches, batched) + pr (autoCancel).
 
+# Trigger policy (Truxt CI): no per-push builds. PR: comment `/azp run` (or `/azp run <pipeline>`) on the PR.
+# master: push a `ci-*` tag, or the batched 4-hour schedule below (runs only when master changed).
 trigger:
   batch: true
   branches:
-    include: ['*']
+    exclude: ['*']
+  tags:
+    include: [ci-*, v*]
 
 pr:
   autoCancel: true
   branches:
-    include: ['*']
+    include: [master]
+
+schedules:
+  - cron: '15 0,4,8,12,16,20 * * *'
+    displayName: 'Batched CI (every 4 hours, only if master changed)'
+    branches:
+      include: [master]
+    always: false
+    batch: true
 
 pool:
   vmImage: ubuntu-24.04

@@ -12,12 +12,18 @@
 #   - The payload is the same four fields: repo, pr_number, merge_commit_sha, base_ref (always master here).
 #   - ubuntu-latest -> pool truxt-ai-amd64-mdp.
 
-trigger:
-  batch: false
-  branches:
-    include: [master]
+# Trigger policy (Truxt CI): no push trigger; runs on the schedule below (every 6 hours, only if master changed) or manually.
+trigger: none
 
 pr: none
+
+schedules:
+  - cron: '24 2,8,14,20 * * *'
+    displayName: 'Every 6 hours, only if master changed'
+    branches:
+      include: [master]
+    always: false
+    batch: true
 
 pool:
   vmImage: ubuntu-24.04
