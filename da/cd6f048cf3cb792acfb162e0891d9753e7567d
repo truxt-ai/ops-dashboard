@@ -1,0 +1,25 @@
+.azure-pipelines/axiom-audit-on-merge.yml
+  s_e037a45facef1f::t_39a0357ea0372c 13,23
+.azure-pipelines/ci.yml
+  s_e037a45facef1f::t_c6dcb93821ab26 4,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dacd6f048cf3cb792acfb162e0891d9753e7567d",
+  "prompts": {},
+  "sessions": {
+    "s_e037a45facef1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0532855b-35ea-459b-abb5-27f730131d16",
+        "model": "unknown"
+      },
+      "human_author": "Ayush Kumar <ayushkmr484@gmail.com>",
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 0,
+      "overriden_lines": 0
+    }
+  }
+}
