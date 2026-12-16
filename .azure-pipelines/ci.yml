@@ -1,7 +1,7 @@
 # Azure Pipelines port of .github/workflows/ci.yml
 #
 # Deliberate differences:
-#   - ubuntu-latest -> Microsoft-hosted ubuntu-24.04 (vmImage).
+#   - ubuntu-latest -> pool truxt-ai-amd64-mdp.
 #   - actions/setup-node + `cache: npm` -> templates/steps/setup-node.yml + Cache@2 on the npm cache,
 #     keyed on package-lock.json.
 #   - GitHub's push (all branches) + pull_request triggers -> trigger (all branches, batched) + pr (autoCancel).
@@ -17,7 +17,7 @@ pr:
     include: ['*']
 
 pool:
-  vmImage: ubuntu-24.04
+  name: truxt-ai-amd64-mdp
 
 variables:
   npm_config_cache: $(Pipeline.Workspace)/.npm
