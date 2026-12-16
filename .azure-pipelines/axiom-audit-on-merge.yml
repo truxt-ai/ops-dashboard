@@ -10,7 +10,7 @@
 #     (GH_TOKEN, replacing the event payload GitHub handed the workflow). A push with no PR (a direct push)
 #     or an unreadable API sends nothing, as GitHub would not have run at all.
 #   - The payload is the same four fields: repo, pr_number, merge_commit_sha, base_ref (always master here).
-#   - ubuntu-latest -> Microsoft-hosted ubuntu-24.04.
+#   - ubuntu-latest -> pool truxt-ai-amd64-mdp.
 
 trigger:
   batch: false
@@ -20,7 +20,7 @@ trigger:
 pr: none
 
 pool:
-  vmImage: ubuntu-24.04
+  name: truxt-ai-amd64-mdp
 
 variables:
   - group: ops-dashboard-secrets
