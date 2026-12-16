@@ -1,7 +1,7 @@
 # Azure Pipelines port of .github/workflows/ci.yml
 #
 # Deliberate differences:
-#   - ubuntu-latest -> pool truxt-ai-amd64-mdp.
+#   - ubuntu-latest -> pool Microsoft-hosted ubuntu-24.04.
 #   - actions/setup-node + `cache: npm` -> templates/steps/setup-node.yml + Cache@2 on the npm cache,
 #     keyed on package-lock.json.
 #   - GitHub's push (all branches) + pull_request triggers -> trigger (all branches, batched) + pr (autoCancel).
