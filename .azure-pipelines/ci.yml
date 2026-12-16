@@ -1,0 +1,47 @@
+# Azure Pipelines port of .github/workflows/ci.yml
+#
+# Deliberate differences:
+#   - ubuntu-latest -> Microsoft-hosted ubuntu-24.04 (vmImage).
+#   - actions/setup-node + `cache: npm` -> templates/steps/setup-node.yml + Cache@2 on the npm cache,
+#     keyed on package-lock.json.
+#   - GitHub's push (all branches) + pull_request triggers -> trigger (all branches, batched) + pr (autoCancel).
+
+trigger:
+  batch: true
+  branches:
+    include: ['*']
+
+pr:
+  autoCancel: true
+  branches:
+    include: ['*']
+
+pool:
+  vmImage: ubuntu-24.04
+
+variables:
+  npm_config_cache: $(Pipeline.Workspace)/.npm
+
+steps:
+  - checkout: self
+
+  - template: templates/steps/setup-node.yml
+    parameters:
+      version: '20.x'
+
+  - task: Cache@2
+    displayName: Cache npm
+    inputs:
+      key: 'npm | "$(Agent.OS)" | package-lock.json'
+      restoreKeys: |
+        npm | "$(Agent.OS)"
+      path: $(npm_config_cache)
+
+  - bash: npm ci
+    displayName: Install dependencies
+
+  - bash: npm run lint
+    displayName: Lint
+
+  - bash: npm test
+    displayName: Test

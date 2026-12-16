@@ -1,0 +1,54 @@
+# Azure Pipelines port of .github/workflows/axiom-audit-on-merge.yml
+#
+# Notifies the Axiom autopilot when a pull request is merged, so it can scan the merged state and open
+# remediation PRs for any vulnerable dependencies. The webhook URL is AXIOM_AUTOPILOT_WEBHOOK in the
+# ops-dashboard-secrets variable group.
+#
+# Deliberate differences:
+#   - Azure Pipelines has no "pull request closed" trigger. The pipeline runs on every push to master (a PR
+#     merge, whatever its strategy, is one push) and asks the GitHub API which merged PR produced the commit
+#     (GH_TOKEN, replacing the event payload GitHub handed the workflow). A push with no PR (a direct push)
+#     or an unreadable API sends nothing, as GitHub would not have run at all.
+#   - The payload is the same four fields: repo, pr_number, merge_commit_sha, base_ref (always master here).
+#   - ubuntu-latest -> Microsoft-hosted ubuntu-24.04.
+
+trigger:
+  batch: false
+  branches:
+    include: [master]
+
+pr: none
+
+pool:
+  vmImage: ubuntu-24.04
+
+variables:
+  - group: ops-dashboard-secrets
+
+steps:
+  - checkout: none
+
+  - bash: |
+      set -e
+      case "${AXIOM_WEBHOOK:-}" in
+        '' | '$('*')') echo "AXIOM_AUTOPILOT_WEBHOOK not set - nothing to notify."; exit 0 ;;
+      esac
+      case "${GH_TOKEN:-}" in
+        '' | '$('*')') echo "GH_TOKEN not set - cannot find the merged pull request; nothing to notify."; exit 0 ;;
+      esac
+      repo="$BUILD_REPOSITORY_NAME"
+      sha="$BUILD_SOURCEVERSION"
+      prs=`curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/repos/$repo/commits/$sha/pulls"`
+      pr=`echo "$prs" | jq -r '[.[]? | select(.merged_at != null and .base.ref == "master")][0].number // empty'`
+      if [ -z "$pr" ]; then
+        echo "Commit $sha is not the merge of a pull request into master - nothing to notify."
+        exit 0
+      fi
+      payload=`jq -nc --arg repo "$repo" --argjson pr "$pr" --arg sha "$sha" \
+        '{repo: $repo, pr_number: $pr, merge_commit_sha: $sha, base_ref: "master"}'`
+      curl -sS -X POST "$AXIOM_WEBHOOK" -H 'Content-Type: application/json' -d "$payload"
+    displayName: Notify Axiom autopilot
+    env:
+      AXIOM_WEBHOOK: $(AXIOM_AUTOPILOT_WEBHOOK)
+      GH_TOKEN: $(GH_TOKEN)

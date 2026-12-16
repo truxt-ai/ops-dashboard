@@ -1,0 +1,21 @@
+# Replaces actions/setup-node. Node 25 no longer ships corepack, so yarn is installed as classic
+# yarn, which defers to each project's committed yarnPath release (config-ui and admin-ui pin
+# yarn 3.4.1 that way), the same as the GitHub image's global yarn.
+
+parameters:
+  - name: version
+    type: string
+    default: '22.x'
+  - name: yarn
+    type: boolean
+    default: false
+
+steps:
+  - task: NodeTool@0
+    displayName: Set up Node.js ${{ parameters.version }}
+    inputs:
+      versionSpec: ${{ parameters.version }}
+
+  - ${{ if parameters.yarn }}:
+      - bash: npm install -g yarn@1.22.22
+        displayName: Install yarn
