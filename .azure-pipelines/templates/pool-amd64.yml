@@ -1,0 +1,7 @@
+# Single place that names the Linux x64 agent pool (Managed DevOps Pool, same
+# image as Microsoft-hosted ubuntu-24.04). Pipelines include this file under
+# `variables:` and write `pool: {name: ${{ variables.AMD64_POOL }}}`.
+# Repoint every x64 Linux job of this repo by changing the value below.
+variables:
+  - name: AMD64_POOL
+    value: truxt-ai-amd64-mdp

@@ -5,6 +5,7 @@
 # ops-dashboard-secrets variable group.
 #
 # Deliberate differences:
+# - Linux x64 jobs run on the truxt-ai-amd64-mdp pool (templates/pool-amd64.yml), not vmImage: ubuntu-24.04.
 #   - Azure Pipelines has no "pull request closed" trigger. The pipeline runs on every push to master (a PR
 #     merge, whatever its strategy, is one push) and asks the GitHub API which merged PR produced the commit
 #     (GH_TOKEN, replacing the event payload GitHub handed the workflow). A push with no PR (a direct push)
@@ -20,9 +21,10 @@ trigger:
 pr: none
 
 pool:
-  vmImage: ubuntu-24.04
+  name: $(AMD64_POOL)
 
 variables:
+  - template: templates/pool-amd64.yml
   - group: ops-dashboard-secrets
 
 steps:
